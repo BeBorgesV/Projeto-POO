@@ -1,6 +1,7 @@
 package model;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -115,6 +116,9 @@ public class SalvamentoTest {
 			outro.carregar(arquivo.getPath());
 
 			assertEquals("semente " + semente, antes, foto(outro));
+			for (byte b : Files.readAllBytes(arquivo.toPath())) {
+				assertTrue("byte fora do ASCII", b >= 0); // ASCII puro: nenhum byte acima de 127
+			}
 			for (String linha : Files.readAllLines(arquivo.toPath(), StandardCharsets.UTF_8)) {
 				tiposGravados.add(linha.split(";")[0]);
 			}
@@ -126,6 +130,30 @@ public class SalvamentoTest {
 				"encerrarTurno")) {
 			assertTrue("nenhuma jogada " + tipo + " em " + tiposGravados, tiposGravados.contains(tipo));
 		}
+	}
+
+	/**
+	 * Salvar só fica disponível imediatamente antes de o jogador da vez
+	 * começar a jogar (4ª iteração); a partida carregada volta nesse ponto.
+	 */
+	@Test(timeout = DEFAULT_TIMEOUT)
+	public void podeSalvarSoAntesDeCadaVezComecar() throws IOException {
+		Jogo jogo = Jogo.reiniciarParaTeste(new Random(4));
+		assertFalse(jogo.podeSalvar()); // sem partida
+		jogo.iniciarPartida("VERMELHO", "AZUL");
+		assertTrue(jogo.podeSalvar());
+		jogo.escolherConselheiroSecreto(0);
+		assertFalse(jogo.podeSalvar());
+		jogo.ativarColuna("VERDE");
+		assertFalse(jogo.podeSalvar());
+		jogo.encerrarTurno();
+		assertTrue(jogo.podeSalvar());
+
+		File arquivo = pasta.newFile("partida.txt");
+		jogo.salvar(arquivo.getPath());
+		Jogo outro = Jogo.reiniciarParaTeste(new Random(8));
+		outro.carregar(arquivo.getPath());
+		assertTrue(outro.podeSalvar());
 	}
 
 	/** Arquivo que não é de partida salva: IOException, sem mexer em nada. */

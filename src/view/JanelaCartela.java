@@ -88,6 +88,13 @@ public class JanelaCartela extends JFrame implements ObservadorIF {
 		ControladorDoJogo.getControlador().registra(this);
 	}
 
+	/** Ao fechar no fim da partida, a janela deixa de observar o Jogo. */
+	@Override
+	public void dispose() {
+		ControladorDoJogo.getControlador().desregistra(this);
+		super.dispose();
+	}
+
 	public void adicionarTratadorDoClique(MouseListener tratador) {
 		painel.addMouseListener(tratador);
 	}

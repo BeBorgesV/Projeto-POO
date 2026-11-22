@@ -830,8 +830,10 @@ public class Jogo implements ObservadoIF {
 	}
 
 	/**
-	 * Salva a partida num arquivo texto: cabeçalho, semente do sorteio, cores
-	 * na ordem de jogo e uma linha por jogada. Pode salvar no meio do turno.
+	 * Salva a partida num arquivo texto ASCII puro (4ª iteração): cabeçalho,
+	 * semente do sorteio, cores na ordem de jogo e uma linha por jogada. A
+	 * interface só oferece salvar quando {@link #podeSalvar()}; o Model aceita
+	 * qualquer ponto (os testes salvam até no meio do turno).
 	 */
 	public void salvar(String caminho) throws IOException {
 		exigirPartida();
@@ -840,7 +842,7 @@ public class Jogo implements ObservadoIF {
 		linhas.add(SEMENTE + SEPARADOR + semente);
 		linhas.add(CORES + SEPARADOR + String.join(SEPARADOR, cores()));
 		linhas.addAll(jogadas);
-		Files.write(Paths.get(caminho), linhas, StandardCharsets.UTF_8);
+		Files.write(Paths.get(caminho), linhas, StandardCharsets.US_ASCII);
 	}
 
 	/**
@@ -855,7 +857,7 @@ public class Jogo implements ObservadoIF {
 	 *                     preciso começar outra ou carregar de novo
 	 */
 	public void carregar(String caminho) throws IOException {
-		List<String> linhas = Files.readAllLines(Paths.get(caminho), StandardCharsets.UTF_8);
+		List<String> linhas = Files.readAllLines(Paths.get(caminho), StandardCharsets.US_ASCII);
 		if (linhas.size() < 3 || !CABECALHO.equals(linhas.get(0))) {
 			throw new IOException("O arquivo não é uma partida salva de Herdeiros de Khan");
 		}
@@ -1396,6 +1398,16 @@ public class Jogo implements ObservadoIF {
 
 	public boolean partidaEncerrada() {
 		return encerrada;
+	}
+
+	/**
+	 * Dá para salvar agora? Só imediatamente antes de o jogador da vez começar
+	 * a jogar (4ª iteração): nenhuma jogada desde o fim da vez anterior (ou
+	 * desde o início da partida) e a partida ainda não acabou.
+	 */
+	public boolean podeSalvar() {
+		return partidaIniciada() && !encerrada
+				&& (jogadas.isEmpty() || ENCERRAR_TURNO.equals(jogadas.get(jogadas.size() - 1)));
 	}
 
 	/** Votos depois da apuração final. */

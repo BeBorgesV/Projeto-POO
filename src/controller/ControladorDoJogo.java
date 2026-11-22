@@ -22,7 +22,8 @@ import view.JanelaInicial;
  * (um por tipo de evento, sem expressões lambda, Cap. 12) só repassam o
  * evento; quem decide o que fazer, em que ordem, é este controlador:
  * janela inicial → escolha dos herdeiros → para cada vez: conselheiro
- * secreto (1ª rodada) → ativar coluna → ações → encerrar → ... → apuração.
+ * secreto (1ª rodada) → ativar coluna → ações → encerrar → ... → apuração
+ * → diálogo "nova partida?" (sim: volta à escolha dos herdeiros; não: sai).
  * Pela janela inicial também se continua uma partida salva (4ª iteração).
  */
 public class ControladorDoJogo {
@@ -57,6 +58,11 @@ public class ControladorDoJogo {
 		jogo.add(o);
 	}
 
+	/** Tira um painel da View da lista de observadores (janela fechada no fim da partida). */
+	public void desregistra(ObservadorIF o) {
+		jogo.remove(o);
+	}
+
 	// ================= janelas iniciais =================
 
 	void iniciar() {
@@ -67,6 +73,11 @@ public class ControladorDoJogo {
 
 	private void novoJogo() {
 		inicial.dispose();
+		abrirEscolha();
+	}
+
+	/** Janela de escolha dos herdeiros (2ª iteração): no início e depois de cada partida. */
+	private void abrirEscolha() {
 		escolha = new JanelaEscolha();
 		escolha.adicionarTratadorDoBotao(tratadorDosBotoes);
 		escolha.setVisible(true);
@@ -127,6 +138,7 @@ public class ControladorDoJogo {
 			jogo.exibirCartela(false);
 			jogo.exibirCartas(false);
 			janela.mostrarMensagem("Partida encerrada.");
+			perguntarNovaPartida();
 			return;
 		}
 		// as janelas não se sobrepõem, então a cartela fica sempre aberta e as cartas abrem
@@ -135,6 +147,29 @@ public class ControladorDoJogo {
 		if (jogo.precisaEscolherSecreto(jogo.corDaVez())) {
 			jogo.exibirCartas(true);
 		}
+	}
+
+	/**
+	 * Fim da partida (4ª iteração): logo depois de apontar o vencedor, um
+	 * diálogo pergunta se querem jogar de novo. Sim: fecha as janelas desta
+	 * partida e reabre a escolha dos herdeiros; não: encerra a aplicação.
+	 */
+	private void perguntarNovaPartida() {
+		StringBuilder nomes = new StringBuilder();
+		for (String cor : jogo.vencedores()) {
+			nomes.append(nomes.length() == 0 ? "" : " e ").append(jogo.herdeiroDe(cor));
+		}
+		if (!janela.perguntarNovaPartida("Novo Khan: " + nomes + ".")) {
+			System.exit(0);
+		}
+		escolhendo = null;
+		janela.dispose();
+		cartela.dispose();
+		cartas.dispose();
+		janela = null;
+		cartela = null;
+		cartas = null;
+		abrirEscolha();
 	}
 
 	// ================= eventos =================
@@ -337,7 +372,10 @@ public class ControladorDoJogo {
 		}
 	}
 
-	/** Salva a partida (pode ser no meio do turno) no arquivo que o jogador escolher. */
+	/**
+	 * Salva a partida no arquivo que o jogador escolher. O botão só fica
+	 * ligado antes de o jogador da vez começar a jogar (Jogo.podeSalvar).
+	 */
 	private void salvar() {
 		String caminho = janela.escolherArquivoParaSalvar();
 		if (caminho == null) {

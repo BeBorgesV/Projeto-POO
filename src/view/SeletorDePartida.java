@@ -42,12 +42,18 @@ class SeletorDePartida {
 			caminho += EXTENSAO;
 		}
 		// substituir apaga a partida salva antes: pede confirmação
-		if (new File(caminho).exists() && JOptionPane.showConfirmDialog(pai,
-				"Já existe " + new File(caminho).getName() + ". Substituir?", "Salvar partida",
-				JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+		if (new File(caminho).exists()
+				&& !perguntar(pai, "Já existe " + new File(caminho).getName() + ". Substituir?", "Salvar partida")) {
 			return null;
 		}
 		return caminho;
+	}
+
+	/** Pergunta de sim ou não com os botões em português; true para "Sim". */
+	static boolean perguntar(Component pai, String pergunta, String titulo) {
+		Object[] opcoes = { "Sim", "Não" };
+		return JOptionPane.showOptionDialog(pai, pergunta, titulo, JOptionPane.YES_NO_OPTION,
+				JOptionPane.QUESTION_MESSAGE, null, opcoes, opcoes[0]) == 0;
 	}
 
 	private static JFileChooser novoSeletor() {

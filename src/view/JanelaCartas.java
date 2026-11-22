@@ -86,6 +86,13 @@ public class JanelaCartas extends JFrame implements ObservadorIF {
 		ControladorDoJogo.getControlador().registra(this);
 	}
 
+	/** Ao fechar no fim da partida, a janela deixa de observar o Jogo. */
+	@Override
+	public void dispose() {
+		ControladorDoJogo.getControlador().desregistra(this);
+		super.dispose();
+	}
+
 	/** Ocupa exatamente esta área da tela (a janela do jogo decide onde, para não sobrepor). */
 	public void ocupar(int x, int y, int largura, int altura) {
 		setBounds(x, y, largura, altura);
