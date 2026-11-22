@@ -1,6 +1,7 @@
 package controller;
 
 import java.awt.Window;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,6 +23,7 @@ import view.JanelaInicial;
  * evento; quem decide o que fazer, em que ordem, é este controlador:
  * janela inicial → escolha dos herdeiros → para cada vez: conselheiro
  * secreto (1ª rodada) → ativar coluna → ações → encerrar → ... → apuração.
+ * Pela janela inicial também se continua uma partida salva (4ª iteração).
  */
 public class ControladorDoJogo {
 	private static ControladorDoJogo ctrl = null;
@@ -70,13 +72,36 @@ public class ControladorDoJogo {
 		escolha.setVisible(true);
 	}
 
-	/** Cria as janelas da partida (que se registram como observadoras) e começa. */
+	/** Começa uma partida nova com os herdeiros marcados. */
 	private void jogar() {
 		List<String> cores = escolha.coresEscolhidas();
 		if (cores.size() < 2) {
 			escolha.mostrarMensagem("Marque pelo menos 2 herdeiros");
 			return;
 		}
+		jogo.iniciarPartida(cores.toArray(new String[0]));
+		escolha.dispose();
+		abrirJanelasDaPartida();
+	}
+
+	/** Continua uma partida salva: o Model refaz as jogadas do arquivo escolhido. */
+	private void continuar() {
+		String caminho = inicial.escolherPartidaSalva();
+		if (caminho == null) {
+			return;
+		}
+		try {
+			jogo.carregar(caminho);
+		} catch (IOException e) {
+			inicial.mostrarMensagem("Não foi possível continuar: " + e.getMessage());
+			return;
+		}
+		inicial.dispose();
+		abrirJanelasDaPartida();
+	}
+
+	/** Cria as janelas da partida (que se registram como observadoras) e mostra a vez. */
+	private void abrirJanelasDaPartida() {
 		janela = new JanelaDoJogo();
 		janela.adicionarTratadorDosBotoes(tratadorDosBotoes);
 		janela.adicionarTratadorDoTabuleiro(new TratadorDoTabuleiro(this));
@@ -88,8 +113,6 @@ public class ControladorDoJogo {
 		cartas.adicionarTratadorDosBotoes(tratadorDosBotoes);
 		cartas.adicionarTratadorDaJanela(tratadorDasJanelas);
 
-		jogo.iniciarPartida(cores.toArray(new String[0]));
-		escolha.dispose();
 		janela.arrumarJanelas(cartela, cartas);
 		janela.setVisible(true);
 		prepararVez();
@@ -255,8 +278,14 @@ public class ControladorDoJogo {
 		case JanelaInicial.NOVO_JOGO:
 			novoJogo();
 			break;
+		case JanelaInicial.CONTINUAR:
+			continuar();
+			break;
 		case JanelaEscolha.JOGAR:
 			jogar();
+			break;
+		case JanelaDoJogo.SALVAR:
+			salvar();
 			break;
 		case JanelaCartas.SECRETO_1:
 		case JanelaCartas.SECRETO_2:
@@ -305,6 +334,20 @@ public class ControladorDoJogo {
 			break;
 		default:
 			break;
+		}
+	}
+
+	/** Salva a partida (pode ser no meio do turno) no arquivo que o jogador escolher. */
+	private void salvar() {
+		String caminho = janela.escolherArquivoParaSalvar();
+		if (caminho == null) {
+			return;
+		}
+		try {
+			jogo.salvar(caminho);
+			janela.mostrarMensagem("Partida salva em " + caminho);
+		} catch (IOException e) {
+			janela.mostrarMensagem("Não foi possível salvar: " + e.getMessage());
 		}
 	}
 

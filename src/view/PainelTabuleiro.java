@@ -29,11 +29,17 @@ import model.ObservadorIF;
  *
  * É observador do Jogo (Cap. 17): se registra pelo Controller e, a cada
  * notificação, redesenha consultando a fachada.
+ *
+ * Tamanho: o tabuleiro é reduzido para caber no espaço que a janela oferece
+ * (no máximo {@link #ESCALA_DE_DESENHO} da imagem original). As peças são
+ * posicionadas como se a escala fosse sempre {@link #ESCALA_DE_DESENHO} e o
+ * Graphics2D é escalado pelo fator que falta, como na JanelaCartela.
  */
 class PainelTabuleiro extends JPanel implements ObservadorIF {
 	private static final long serialVersionUID = 1L;
 
-	static final double ESCALA = 0.33;
+	/** Escala em que as posições e os tamanhos das peças foram ajustados (e a maior usada). */
+	private static final double ESCALA_DE_DESENHO = 0.33;
 	private static final int RAIO_DO_CLIQUE = 55;
 	private static final int LARGURA_PEAO = 28;
 	private static final int ALTURA_PEAO = 42;
@@ -44,16 +50,21 @@ class PainelTabuleiro extends JPanel implements ObservadorIF {
 	private final Imagens imagens;
 	private final CoordenadasDoMapa mapa = new CoordenadasDoMapa();
 	private final Image tabuleiro;
+	/** Escala real da imagem original nesta tela. */
+	private final double escala;
 	private final int largura;
 	private final int altura;
 	/** Lugares que o jogador pode escolher clicando (destinos do Khan, províncias com tributo). */
 	private final List<String> marcados = new ArrayList<>();
 
-	PainelTabuleiro(Imagens imagens) {
+	/** O tabuleiro ocupa no máximo {@code larguraMaxima} x {@code alturaMaxima} pixels. */
+	PainelTabuleiro(Imagens imagens, int larguraMaxima, int alturaMaxima) {
 		this.imagens = imagens;
 		Image original = imagens.get("tabuleiro.jpg");
-		largura = (int) (original.getWidth(null) * ESCALA);
-		altura = (int) (original.getHeight(null) * ESCALA);
+		escala = Math.min(ESCALA_DE_DESENHO, Math.min(larguraMaxima / (double) original.getWidth(null),
+				alturaMaxima / (double) original.getHeight(null)));
+		largura = (int) (original.getWidth(null) * escala);
+		altura = (int) (original.getHeight(null) * escala);
 		tabuleiro = reduzir(original);
 		setPreferredSize(new Dimension(largura, altura));
 		ControladorDoJogo.getControlador().registra(this);
@@ -77,12 +88,15 @@ class PainelTabuleiro extends JPanel implements ObservadorIF {
 	@Override
 	protected void paintComponent(Graphics g) {
 		super.paintComponent(g);
-		Graphics2D g2 = (Graphics2D) g;
-		g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-		g2.drawImage(tabuleiro, 0, 0, null);
+		g.drawImage(tabuleiro, 0, 0, null);
 		if (!jogo.partidaIniciada()) {
 			return;
 		}
+		Graphics2D g2 = (Graphics2D) g.create();
+		g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+		double fator = escala / ESCALA_DE_DESENHO;
+		g2.scale(fator, fator);
 		g2.setFont(FONTE);
 		desenharAreaDeMelhorias(g2);
 		desenharBonus(g2);
@@ -96,6 +110,7 @@ class PainelTabuleiro extends JPanel implements ObservadorIF {
 		} else {
 			desenharMarcados(g2);
 		}
+		g2.dispose();
 	}
 
 	/**
@@ -138,7 +153,7 @@ class PainelTabuleiro extends JPanel implements ObservadorIF {
 	/** Lugar marcado onde o jogador clicou, ou null. */
 	String marcadoEm(int x, int y) {
 		for (String lugar : marcados) {
-			if (mapa.lugar(lugar).distance(x / ESCALA, y / ESCALA) <= 80) {
+			if (mapa.lugar(lugar).distance(x / escala, y / escala) <= 80) {
 				return lugar;
 			}
 		}
@@ -146,11 +161,11 @@ class PainelTabuleiro extends JPanel implements ObservadorIF {
 	}
 
 	private int x(Point p) {
-		return (int) (p.x * ESCALA);
+		return (int) (p.x * ESCALA_DE_DESENHO);
 	}
 
 	private int y(Point p) {
-		return (int) (p.y * ESCALA);
+		return (int) (p.y * ESCALA_DE_DESENHO);
 	}
 
 	private void desenharAreaDeMelhorias(Graphics2D g2) {
@@ -255,6 +270,6 @@ class PainelTabuleiro extends JPanel implements ObservadorIF {
 
 	/** Parada onde o jogador clicou, ou null se o clique foi fora das paradas. */
 	String paradaEm(int x, int y) {
-		return mapa.paradaEm((int) (x / ESCALA), (int) (y / ESCALA), RAIO_DO_CLIQUE);
+		return mapa.paradaEm((int) (x / escala), (int) (y / escala), RAIO_DO_CLIQUE);
 	}
 }

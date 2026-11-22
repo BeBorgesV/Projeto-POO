@@ -125,12 +125,14 @@ public class JanelaCartas extends JFrame implements ObservadorIF {
 		g2.setColor(Color.BLACK);
 		g2.setFont(FONTE);
 
-		g2.drawString(jogo.precisaEscolherSecreto(cor) ? "Conselheiros secretos (escolha 1)" : "Conselheiro secreto", 8, 16);
+		String titulo = jogo.precisaEscolherSecreto(cor) ? "Conselheiros secretos (escolha 1)" : "Conselheiro secreto";
+		g2.drawString(titulo, 8, 16);
 		List<String> secretos = jogo.conselheirosSecretosDe(cor);
 		for (int i = 0; i < secretos.size(); i++) {
 			g2.drawImage(imagens.get("secretos/" + secretos.get(i) + ".jpg"), 8 + i * (CARTA_L + 6), 24, CARTA_L, CARTA_A, null);
 		}
-		int xBonus = secretos.size() > 1 ? 230 : 124;
+		// depois da(s) carta(s) e sem encostar no título, que é mais largo que 1 carta
+		int xBonus = Math.max(secretos.size() > 1 ? 230 : 124, 8 + g2.getFontMetrics().stringWidth(titulo) + 12);
 		g2.drawString("Bônus guardados (" + jogo.bonusObtidosDe(cor) + " obtidos)", xBonus, 16);
 		List<String> bonus = jogo.bonusGuardadosDe(cor);
 		for (int i = 0; i < bonus.size(); i++) {

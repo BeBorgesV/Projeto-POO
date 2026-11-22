@@ -1,20 +1,25 @@
 package view;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
+import java.awt.GraphicsEnvironment;
 import java.awt.Image;
 import java.awt.event.ActionListener;
 
 import javax.swing.JButton;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingConstants;
 
 /**
  * 1ª janela (2ª iteração, Figura 1): começar uma partida nova ou continuar
- * uma salva. Salvar e carregar ficam para a 4ª iteração, então "Continuar"
- * ainda fica desabilitado.
+ * uma salva em arquivo (4ª iteração). O arquivo é escolhido com
+ * {@link SeletorDePartida}; se não der para carregar, o motivo aparece num
+ * rótulo embaixo, sem caixa de diálogo.
  */
 public class JanelaInicial extends JFrame {
 	private static final long serialVersionUID = 1L;
@@ -22,16 +27,22 @@ public class JanelaInicial extends JFrame {
 	public static final String NOVO_JOGO = "NOVO_JOGO";
 	public static final String CONTINUAR = "CONTINUAR";
 
+	/** Lado máximo da imagem; em tela baixa ela encolhe para a janela caber. */
+	private static final int LADO = 700;
+	/** Altura da tela que fica para a barra de título, os botões e a mensagem. */
+	private static final int RESTO_DA_JANELA = 140;
+
 	private final JButton novo = new JButton("Novo jogo");
 	private final JButton continuar = new JButton("Continuar");
+	private final JLabel mensagem = new JLabel(" ", SwingConstants.CENTER);
 
 	/** Fundo com a imagem do tabuleiro, desenhada com drawImage(). */
 	private static class Fundo extends JPanel {
 		private static final long serialVersionUID = 1L;
 		private final Image imagem = new Imagens().get("tabuleiro.jpg");
 
-		Fundo() {
-			setPreferredSize(new Dimension(700, 700));
+		Fundo(int lado) {
+			setPreferredSize(new Dimension(lado, lado));
 		}
 
 		@Override
@@ -45,13 +56,18 @@ public class JanelaInicial extends JFrame {
 		super("Herdeiros de Khan - Início");
 		novo.setActionCommand(NOVO_JOGO);
 		continuar.setActionCommand(CONTINUAR);
-		continuar.setEnabled(false);
-		continuar.setToolTipText("Salvar e continuar partidas chega na 4ª iteração");
 		JPanel botoes = new JPanel(new FlowLayout());
 		botoes.add(novo);
 		botoes.add(continuar);
-		add(new Fundo(), BorderLayout.CENTER);
-		add(botoes, BorderLayout.SOUTH);
+		mensagem.setForeground(new Color(170, 0, 0));
+		JPanel embaixo = new JPanel(new BorderLayout());
+		embaixo.add(botoes, BorderLayout.CENTER);
+		embaixo.add(mensagem, BorderLayout.SOUTH);
+		int alturaDaTela = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds().height;
+		int lado = Math.min(LADO, alturaDaTela - RESTO_DA_JANELA);
+		mensagem.setPreferredSize(new Dimension(lado, 36)); // texto longo quebra a linha em vez de alargar
+		add(new Fundo(lado), BorderLayout.CENTER);
+		add(embaixo, BorderLayout.SOUTH);
 		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 		setResizable(false);
 		pack();
@@ -61,5 +77,14 @@ public class JanelaInicial extends JFrame {
 	public void adicionarTratadorDosBotoes(ActionListener tratador) {
 		novo.addActionListener(tratador);
 		continuar.addActionListener(tratador);
+	}
+
+	/** Pergunta qual partida salva continuar; null se o jogador cancelou. */
+	public String escolherPartidaSalva() {
+		return SeletorDePartida.abrir(this);
+	}
+
+	public void mostrarMensagem(String texto) {
+		mensagem.setText("<html>" + texto + "</html>");
 	}
 }

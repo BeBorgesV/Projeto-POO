@@ -19,7 +19,8 @@ import org.junit.runners.Suite;
 	ConselheiroTest.class,
 	FimDeJogoTest.class,
 	HerdeiroTest.class,
-	PadroesTest.class
+	PadroesTest.class,
+	SalvamentoTest.class
 })
 public class TodosOsTestes {
 }

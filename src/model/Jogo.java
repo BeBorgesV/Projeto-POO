@@ -1,5 +1,9 @@
 package model;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -26,6 +30,12 @@ import java.util.Set;
  * Fluxo de um turno: {@link #ativarColuna} → ações em qualquer ordem
  * ({@link #mover}, {@link #pegarTributo}, {@link #moverKhan}, ações extras)
  * → {@link #encerrarTurno}.
+ *
+ * Salvamento (4ª iteração): todo o sorteio sai de um único Random, com a
+ * semente escolhida em {@link #iniciarPartida}. Cada jogada que dá certo vira
+ * uma linha de texto ("mover;Karakorum"). O arquivo guarda a semente, as
+ * cores e essas linhas; {@link #carregar} refaz a preparação com a mesma
+ * semente e repete as jogadas, validadas pelas próprias regras.
  */
 public class Jogo implements ObservadoIF {
 	// ---------- o que get(int) responde aos observadores ----------
@@ -63,9 +73,36 @@ public class Jogo implements ObservadoIF {
 		VOTOS_DO_SEGUNDO.put(4, 2);
 	}
 
+	// ---------- arquivo de partida salva ----------
+	private static final String CABECALHO = "Herdeiros de Khan - partida salva";
+	private static final String SEPARADOR = ";";
+	private static final String SEMENTE = "semente";
+	private static final String CORES = "cores";
+	// nome de cada jogada no arquivo = nome do método da fachada
+	private static final String ESCOLHER_PEAO = "escolherPeao";
+	private static final String ESCOLHER_SECRETO = "escolherConselheiroSecreto";
+	private static final String ATIVAR_COLUNA = "ativarColuna";
+	private static final String ENCERRAR_TURNO = "encerrarTurno";
+	private static final String MOVER = "mover";
+	private static final String PEGAR_TRIBUTO = "pegarTributo";
+	private static final String MOVER_KHAN = "moverKhan";
+	private static final String ATACAR_CIDADE = "atacarCidade";
+	private static final String CONSTRUIR_YURT = "construirYurt";
+	private static final String COMPRAR_MELHORIA = "comprarMelhoria";
+	private static final String MELHORIA_GRATIS = "pegarMelhoriaGratis";
+	private static final String ENTREGAR_TESOUROS = "entregarTesouros";
+	private static final String USAR_BONUS = "usarBonus";
+	private static final String CAVALO_POR_ESPADA = "trocarCavaloPorEspada";
+	private static final String TESOURO_COM_MOEDA = "pegarTesouroComMoeda";
+
 	private static Jogo jogo = null;
 
 	private final Random sorteio;
+	private long semente;
+	/** Jogadas feitas desde o início da partida, já no formato do arquivo. */
+	private final List<String> jogadas = new ArrayList<>();
+	/** Enquanto carrega, as jogadas refeitas não notificam os observadores. */
+	private boolean carregando;
 	private final boolean mapaOficial;
 	private final List<ObservadorIF> observadores = new ArrayList<>();
 	private int ultimoEvento = EV_ESTADO;
@@ -131,6 +168,9 @@ public class Jogo implements ObservadoIF {
 	}
 
 	private void notificar(int evento) {
+		if (carregando) {
+			return;
+		}
 		ultimoEvento = evento;
 		for (ObservadorIF o : new ArrayList<>(observadores)) {
 			o.notify(this);
@@ -160,6 +200,16 @@ public class Jogo implements ObservadoIF {
 	 * o 1º e o 2º jogador recebem 1 moeda e os demais 2.
 	 */
 	public void iniciarPartida(String... cores) {
+		prepararPartida(sorteio.nextLong(), cores);
+		notificar(EV_ESTADO);
+	}
+
+	/**
+	 * Recomeça o sorteio com {@code semente} e prepara a partida: com a mesma
+	 * semente e as mesmas cores, sai sempre a mesma preparação (base do
+	 * salvamento).
+	 */
+	private void prepararPartida(long semente, String... cores) {
 		if (cores == null || cores.length < MIN_JOGADORES || cores.length > MAX_JOGADORES) {
 			throw new JogadaInvalidaException("O jogo é para 2 a 5 jogadores");
 		}
@@ -170,6 +220,9 @@ public class Jogo implements ObservadoIF {
 		if (herdeiros.size() != cores.length) {
 			throw new JogadaInvalidaException("Cada jogador precisa de uma cor diferente");
 		}
+		this.semente = semente;
+		sorteio.setSeed(semente);
+		jogadas.clear();
 		tabuleiro = mapaOficial ? FabricaTabuleiro.criarTabuleiroOficial(sorteio)
 				: FabricaTabuleiro.criarTabuleiroDeExemplo(sorteio);
 		jogadores.clear();
@@ -193,7 +246,6 @@ public class Jogo implements ObservadoIF {
 		vencedores.clear();
 		cartelaVisivel = false;
 		cartasVisiveis = false;
-		notificar(EV_ESTADO);
 	}
 
 	/** 4 conselheiros abertos na mesa e 2 secretos para cada jogador escolher 1. */
@@ -237,6 +289,7 @@ public class Jogo implements ObservadoIF {
 			throw new JogadaInvalidaException("Só a Altani tem 2 peões");
 		}
 		daVez().escolherPeao(indice);
+		registrar(ESCOLHER_PEAO, String.valueOf(indice));
 		notificar(EV_MOVIMENTO);
 	}
 
@@ -244,6 +297,7 @@ public class Jogo implements ObservadoIF {
 	public void escolherConselheiroSecreto(int indice) {
 		exigirPartidaEmAndamento();
 		daVez().escolherSecreto(indice);
+		registrar(ESCOLHER_SECRETO, String.valueOf(indice));
 		notificar(EV_CARTAS);
 	}
 
@@ -266,6 +320,7 @@ public class Jogo implements ObservadoIF {
 		turno = Turno.daColuna(j, acoes, j.cartela().tesourosVirtuais(c));
 		colunaAtivada = c;
 		verificarConselheirosAbertos();
+		registrar(ATIVAR_COLUNA, coluna);
 		notificar(EV_CARTELA);
 	}
 
@@ -311,6 +366,7 @@ public class Jogo implements ObservadoIF {
 				rodadaFinal = true;
 			}
 		}
+		registrar(ENCERRAR_TURNO);
 		notificar(encerrada ? EV_FIM : EV_ESTADO);
 	}
 
@@ -341,6 +397,7 @@ public class Jogo implements ObservadoIF {
 		j.posicionarEm(alvo);
 		t.registrarVisita(alvo);
 		verificarConselheirosAbertos();
+		registrar(MOVER, destino);
 		notificar(EV_MOVIMENTO);
 	}
 
@@ -380,6 +437,7 @@ public class Jogo implements ObservadoIF {
 		t.gastarAcaoDeTributo();
 		t.jogador().receberTributo(p.retirarTributo(), 1);
 		verificarConselheirosAbertos();
+		registrar(PEGAR_TRIBUTO, provincia);
 		notificar(EV_ESTADO);
 	}
 
@@ -424,6 +482,7 @@ public class Jogo implements ObservadoIF {
 		}
 		t.registrarUsoDoKhan();
 		verificarConselheirosAbertos();
+		registrar(MOVER_KHAN, destino);
 		notificar(EV_ESTADO);
 	}
 
@@ -457,6 +516,7 @@ public class Jogo implements ObservadoIF {
 			conquistar(c, j);
 		}
 		verificarConselheirosAbertos();
+		registrar(ATACAR_CIDADE, cidade, tipoDeTesouro);
 		notificar(EV_ESTADO);
 	}
 
@@ -495,6 +555,7 @@ public class Jogo implements ObservadoIF {
 		t.pagar(TipoTributo.YURT, 1);
 		j.usarYurt();
 		verificarConselheirosAbertos();
+		registrar(CONSTRUIR_YURT, parada);
 		notificar(EV_ESTADO);
 	}
 
@@ -522,6 +583,7 @@ public class Jogo implements ObservadoIF {
 		area.retirar(posicao);
 		j.cartela().colocar(m, destino);
 		verificarConselheirosAbertos();
+		registrar(COMPRAR_MELHORIA, String.valueOf(posicao), coluna);
 		notificar(EV_CARTELA);
 	}
 
@@ -534,6 +596,7 @@ public class Jogo implements ObservadoIF {
 		}
 		cartela.colocarGratis(area.retirar(posicao));
 		verificarConselheirosAbertos();
+		registrar(MELHORIA_GRATIS, String.valueOf(posicao));
 		notificar(EV_CARTELA);
 	}
 
@@ -562,6 +625,7 @@ public class Jogo implements ObservadoIF {
 			receberBonus(j, b);
 		}
 		verificarConselheirosAbertos();
+		registrar(ENTREGAR_TESOUROS, parada);
 		notificar(EV_CARTAS);
 	}
 
@@ -604,6 +668,7 @@ public class Jogo implements ObservadoIF {
 		} else {
 			t.acrescentar(0, 2);
 		}
+		registrar(USAR_BONUS, bonus);
 		notificar(EV_ESTADO);
 	}
 
@@ -615,6 +680,7 @@ public class Jogo implements ObservadoIF {
 		}
 		t.trocarCavaloPorEspada();
 		verificarConselheirosAbertos();
+		registrar(CAVALO_POR_ESPADA);
 		notificar(EV_ESTADO);
 	}
 
@@ -638,6 +704,7 @@ public class Jogo implements ObservadoIF {
 		t.usarMoedaPorTesouro();
 		t.jogador().receberTesouro(c.retirarTesouro(tipo));
 		verificarConselheirosAbertos();
+		registrar(TESOURO_COM_MOEDA, cidade, tipoDeTesouro);
 		notificar(EV_ESTADO);
 	}
 
@@ -748,6 +815,129 @@ public class Jogo implements ObservadoIF {
 			c = Integer.compare(Contagens.distanciaAKarakorum(tabuleiro, b), Contagens.distanciaAKarakorum(tabuleiro, a));
 		}
 		return c;
+	}
+
+	// ================= SALVAMENTO E RECUPERAÇÃO (4ª iteração) =================
+
+	/** Guarda uma jogada que deu certo, no formato do arquivo ("nome;arg1;arg2"). */
+	private void registrar(String... partes) {
+		for (int i = 0; i < partes.length; i++) {
+			if (partes[i] == null) {
+				partes[i] = "";
+			}
+		}
+		jogadas.add(String.join(SEPARADOR, partes));
+	}
+
+	/**
+	 * Salva a partida num arquivo texto: cabeçalho, semente do sorteio, cores
+	 * na ordem de jogo e uma linha por jogada. Pode salvar no meio do turno.
+	 */
+	public void salvar(String caminho) throws IOException {
+		exigirPartida();
+		List<String> linhas = new ArrayList<>();
+		linhas.add(CABECALHO);
+		linhas.add(SEMENTE + SEPARADOR + semente);
+		linhas.add(CORES + SEPARADOR + String.join(SEPARADOR, cores()));
+		linhas.addAll(jogadas);
+		Files.write(Paths.get(caminho), linhas, StandardCharsets.UTF_8);
+	}
+
+	/**
+	 * Continua uma partida salva por {@link #salvar}: prepara a partida com a
+	 * semente e as cores do arquivo e refaz cada jogada (as regras validam de
+	 * novo). Os observadores são avisados uma vez só, no fim. É a mesma
+	 * instância, então a View continua registrada.
+	 *
+	 * @throws IOException se o arquivo não puder ser lido, não for uma partida
+	 *                     salva ou tiver uma jogada impossível (a mensagem diz a
+	 *                     linha); nesse caso a partida fica pela metade e é
+	 *                     preciso começar outra ou carregar de novo
+	 */
+	public void carregar(String caminho) throws IOException {
+		List<String> linhas = Files.readAllLines(Paths.get(caminho), StandardCharsets.UTF_8);
+		if (linhas.size() < 3 || !CABECALHO.equals(linhas.get(0))) {
+			throw new IOException("O arquivo não é uma partida salva de Herdeiros de Khan");
+		}
+		int linha = 1;
+		carregando = true;
+		try {
+			long s = Long.parseLong(valores(linhas.get(1), SEMENTE)[0]);
+			linha = 2;
+			prepararPartida(s, valores(linhas.get(2), CORES));
+			for (linha = 3; linha < linhas.size(); linha++) {
+				if (!linhas.get(linha).isEmpty()) {
+					refazer(linhas.get(linha).split(SEPARADOR, -1));
+				}
+			}
+		} catch (RuntimeException e) {
+			throw new IOException("Partida salva inválida na linha " + (linha + 1) + ": " + e.getMessage(), e);
+		} finally {
+			carregando = false;
+		}
+		notificar(EV_ESTADO);
+	}
+
+	/** Valores de uma linha "rotulo;v1;v2...", conferindo o rótulo. */
+	private static String[] valores(String linha, String rotulo) {
+		String[] partes = linha.split(SEPARADOR, -1);
+		if (!partes[0].equals(rotulo)) {
+			throw new IllegalArgumentException("esperava \"" + rotulo + "\"");
+		}
+		return Arrays.copyOfRange(partes, 1, partes.length);
+	}
+
+	/** Refaz uma jogada lida do arquivo chamando o mesmo método da fachada. */
+	private void refazer(String[] j) {
+		switch (j[0]) {
+		case ESCOLHER_PEAO:
+			escolherPeao(Integer.parseInt(j[1]));
+			break;
+		case ESCOLHER_SECRETO:
+			escolherConselheiroSecreto(Integer.parseInt(j[1]));
+			break;
+		case ATIVAR_COLUNA:
+			ativarColuna(j[1]);
+			break;
+		case ENCERRAR_TURNO:
+			encerrarTurno();
+			break;
+		case MOVER:
+			mover(j[1]);
+			break;
+		case PEGAR_TRIBUTO:
+			pegarTributo(j[1]);
+			break;
+		case MOVER_KHAN:
+			moverKhan(j[1]);
+			break;
+		case ATACAR_CIDADE:
+			atacarCidade(j[1], j[2]);
+			break;
+		case CONSTRUIR_YURT:
+			construirYurt(j[1]);
+			break;
+		case COMPRAR_MELHORIA:
+			comprarMelhoria(Integer.parseInt(j[1]), j[2]);
+			break;
+		case MELHORIA_GRATIS:
+			pegarMelhoriaGratis(Integer.parseInt(j[1]));
+			break;
+		case ENTREGAR_TESOUROS:
+			entregarTesouros(j[1]);
+			break;
+		case USAR_BONUS:
+			usarBonus(j[1]);
+			break;
+		case CAVALO_POR_ESPADA:
+			trocarCavaloPorEspada();
+			break;
+		case TESOURO_COM_MOEDA:
+			pegarTesouroComMoeda(j[1], j[2]);
+			break;
+		default:
+			throw new IllegalArgumentException("jogada desconhecida \"" + j[0] + "\"");
+		}
 	}
 
 	// ================= EXIBIÇÃO DAS JANELAS =================
