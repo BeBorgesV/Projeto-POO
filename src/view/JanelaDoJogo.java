@@ -20,6 +20,7 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
@@ -90,7 +91,6 @@ public class JanelaDoJogo extends JFrame implements ObservadorIF {
 
 	private final Jogo jogo = Jogo.getJogo();
 	private final PainelTabuleiro painelTabuleiro;
-	private final PainelDaVez painelDaVez = new PainelDaVez();
 	private final List<JButton> botoes = new ArrayList<>();
 
 	private final JComboBox<String> cidades = new JComboBox<>();
@@ -127,12 +127,13 @@ public class JanelaDoJogo extends JFrame implements ObservadorIF {
 		JPanel lateral = new JPanel();
 		lateral.setLayout(new BoxLayout(lateral, BoxLayout.Y_AXIS));
 		lateral.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
-		painelDaVez.setAlignmentX(Component.LEFT_ALIGNMENT); // misturar alinhamentos no BoxLayout soma as larguras
-		lateral.add(painelDaVez);
+		PainelDaVez vez = new PainelDaVez();
+		vez.setAlignmentX(Component.LEFT_ALIGNMENT); // misturar alinhamentos no BoxLayout soma as larguras
+		lateral.add(vez);
 
 		JPanel janelas = secao(lateral, BorderFactory.createTitledBorder("Janelas"));
 		linha(janelas, botao("Mostrar cartela", CARTELA), botao("Mostrar cartas", CARTAS));
-		linha(janelas, botao("Salvar partida", SALVAR), dica("só antes de cada vez começar"));
+		linha(janelas, botao("Salvar partida", SALVAR), dica("retome em \"Continuar\" no início"));
 
 		JPanel coluna = secao(lateral, BorderFactory.createTitledBorder("Ações da coluna"));
 		linha(coluna, dica("Mover: clique numa parada contornada de branco no mapa"));
@@ -302,27 +303,33 @@ public class JanelaDoJogo extends JFrame implements ObservadorIF {
 		mensagem.setText("<html>" + texto + "</html>");
 	}
 
-	/**
-	 * Fim da partida (4ª iteração): diálogo que pergunta se querem começar
-	 * outra. Devolve true para "Sim".
-	 */
-	public boolean perguntarNovaPartida(String vencedor) {
-		return SeletorDePartida.perguntar(this, vencedor + " Iniciar uma nova partida?", "Fim da partida");
-	}
-
-	/** Ao fechar no fim da partida, esta janela e seus painéis deixam de observar o Jogo. */
-	@Override
-	public void dispose() {
-		ControladorDoJogo controlador = ControladorDoJogo.getControlador();
-		controlador.desregistra(this);
-		controlador.desregistra(painelTabuleiro);
-		controlador.desregistra(painelDaVez);
-		super.dispose();
-	}
-
 	/** Pergunta onde salvar a partida; null se o jogador cancelou. */
 	public String escolherArquivoParaSalvar() {
 		return SeletorDePartida.salvar(this);
+	}
+
+	/**
+	 * Fim de partida (4ª iteração): mostra o vencedor e os votos finais e
+	 * pergunta se os jogadores querem começar uma nova partida.
+	 *
+	 * @return true para nova partida, false para encerrar a aplicação
+	 */
+	public boolean perguntarNovaPartida() {
+		StringBuilder nomes = new StringBuilder();
+		for (String cor : jogo.vencedores()) {
+			nomes.append(nomes.length() == 0 ? "" : " e ").append(jogo.herdeiroDe(cor)).append(" (").append(cor)
+					.append(")");
+		}
+		StringBuilder texto = new StringBuilder("Fim da partida! Novo Khan: ").append(nomes).append("\n\n");
+		for (String cor : jogo.cores()) {
+			texto.append(jogo.herdeiroDe(cor)).append(": ").append(jogo.votosFinaisDe(cor)).append(" votos, ")
+					.append(jogo.tesourosDe(cor)).append(" tesouros\n");
+		}
+		texto.append("\nDesejam iniciar uma nova partida?");
+		String[] opcoes = { "Sim", "Não" };
+		int resposta = JOptionPane.showOptionDialog(this, texto.toString(), "Fim da partida",
+				JOptionPane.YES_NO_OPTION, JOptionPane.INFORMATION_MESSAGE, null, opcoes, opcoes[0]);
+		return resposta == 0;
 	}
 
 	public String cidadeEscolhida() {
@@ -398,7 +405,7 @@ public class JanelaDoJogo extends JFrame implements ObservadorIF {
 			String c = b.getActionCommand();
 			boolean ligado = emTurno;
 			if (SALVAR.equals(c)) {
-				// 4ª iteração: só imediatamente antes de o jogador da vez começar a jogar
+				// só antes de o jogador da vez começar a jogar (4ª iteração, regra 1)
 				ligado = jogo.podeSalvar();
 			} else if (CARTELA.equals(c) || CARTAS.equals(c)) {
 				ligado = !jogo.partidaEncerrada();

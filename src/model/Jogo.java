@@ -830,13 +830,29 @@ public class Jogo implements ObservadoIF {
 	}
 
 	/**
-	 * Salva a partida num arquivo texto ASCII puro (4ª iteração): cabeçalho,
-	 * semente do sorteio, cores na ordem de jogo e uma linha por jogada. A
-	 * interface só oferece salvar quando {@link #podeSalvar()}; o Model aceita
-	 * qualquer ponto (os testes salvam até no meio do turno).
+	 * Só se salva imediatamente antes de um jogador começar a jogar (4ª
+	 * iteração, regra 1): no início da partida ou logo depois de um
+	 * "Encerrar turno". Qualquer jogada do jogador da vez (inclusive escolher o
+	 * conselheiro secreto ou o peão) desabilita o salvamento até a próxima vez.
+	 */
+	public boolean podeSalvar() {
+		if (!partidaIniciada() || encerrada) {
+			return false;
+		}
+		return jogadas.isEmpty() || jogadas.get(jogadas.size() - 1).equals(ENCERRAR_TURNO);
+	}
+
+	/**
+	 * Salva a partida num arquivo texto ASCII puro: cabeçalho, semente do
+	 * sorteio, cores na ordem de jogo e uma linha por jogada.
+	 *
+	 * @throws JogadaInvalidaException se o jogador da vez já começou a jogar
 	 */
 	public void salvar(String caminho) throws IOException {
 		exigirPartida();
+		if (!podeSalvar()) {
+			throw new JogadaInvalidaException("Só dá para salvar antes de o jogador da vez começar a jogar");
+		}
 		List<String> linhas = new ArrayList<>();
 		linhas.add(CABECALHO);
 		linhas.add(SEMENTE + SEPARADOR + semente);
@@ -1398,16 +1414,6 @@ public class Jogo implements ObservadoIF {
 
 	public boolean partidaEncerrada() {
 		return encerrada;
-	}
-
-	/**
-	 * Dá para salvar agora? Só imediatamente antes de o jogador da vez começar
-	 * a jogar (4ª iteração): nenhuma jogada desde o fim da vez anterior (ou
-	 * desde o início da partida) e a partida ainda não acabou.
-	 */
-	public boolean podeSalvar() {
-		return partidaIniciada() && !encerrada
-				&& (jogadas.isEmpty() || ENCERRAR_TURNO.equals(jogadas.get(jogadas.size() - 1)));
 	}
 
 	/** Votos depois da apuração final. */

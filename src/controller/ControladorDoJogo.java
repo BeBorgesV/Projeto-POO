@@ -22,8 +22,7 @@ import view.JanelaInicial;
  * (um por tipo de evento, sem expressões lambda, Cap. 12) só repassam o
  * evento; quem decide o que fazer, em que ordem, é este controlador:
  * janela inicial → escolha dos herdeiros → para cada vez: conselheiro
- * secreto (1ª rodada) → ativar coluna → ações → encerrar → ... → apuração
- * → diálogo "nova partida?" (sim: volta à escolha dos herdeiros; não: sai).
+ * secreto (1ª rodada) → ativar coluna → ações → encerrar → ... → apuração.
  * Pela janela inicial também se continua uma partida salva (4ª iteração).
  */
 public class ControladorDoJogo {
@@ -42,6 +41,8 @@ public class ControladorDoJogo {
 	 * (parada do yurt) ou null (nenhuma; o clique move o peão).
 	 */
 	private String escolhendo;
+	/** Observadores registrados pela View, para tirá-los do Jogo quando a partida é fechada. */
+	private final List<ObservadorIF> registrados = new ArrayList<>();
 
 	private ControladorDoJogo() {
 	}
@@ -56,11 +57,7 @@ public class ControladorDoJogo {
 	/** Registra um painel da View como observador do Jogo (como no slide do relógio). */
 	public void registra(ObservadorIF o) {
 		jogo.add(o);
-	}
-
-	/** Tira um painel da View da lista de observadores (janela fechada no fim da partida). */
-	public void desregistra(ObservadorIF o) {
-		jogo.remove(o);
+		registrados.add(o);
 	}
 
 	// ================= janelas iniciais =================
@@ -76,7 +73,7 @@ public class ControladorDoJogo {
 		abrirEscolha();
 	}
 
-	/** Janela de escolha dos herdeiros (2ª iteração): no início e depois de cada partida. */
+	/** Janela de escolha dos herdeiros (também reaberta no fim de uma partida). */
 	private void abrirEscolha() {
 		escolha = new JanelaEscolha();
 		escolha.adicionarTratadorDoBotao(tratadorDosBotoes);
@@ -135,10 +132,7 @@ public class ControladorDoJogo {
 	 */
 	private void prepararVez() {
 		if (jogo.partidaEncerrada()) {
-			jogo.exibirCartela(false);
-			jogo.exibirCartas(false);
-			janela.mostrarMensagem("Partida encerrada.");
-			perguntarNovaPartida();
+			terminarPartida();
 			return;
 		}
 		// as janelas não se sobrepõem, então a cartela fica sempre aberta e as cartas abrem
@@ -150,26 +144,35 @@ public class ControladorDoJogo {
 	}
 
 	/**
-	 * Fim da partida (4ª iteração): logo depois de apontar o vencedor, um
-	 * diálogo pergunta se querem jogar de novo. Sim: fecha as janelas desta
-	 * partida e reabre a escolha dos herdeiros; não: encerra a aplicação.
+	 * Término da partida (4ª iteração): o vencedor já está no painel da vez;
+	 * um diálogo pergunta se querem jogar de novo. Sim reabre a escolha dos
+	 * herdeiros; não encerra a aplicação.
 	 */
-	private void perguntarNovaPartida() {
-		StringBuilder nomes = new StringBuilder();
-		for (String cor : jogo.vencedores()) {
-			nomes.append(nomes.length() == 0 ? "" : " e ").append(jogo.herdeiroDe(cor));
-		}
-		if (!janela.perguntarNovaPartida("Novo Khan: " + nomes + ".")) {
+	private void terminarPartida() {
+		jogo.exibirCartela(false);
+		jogo.exibirCartas(false);
+		janela.mostrarMensagem("Partida encerrada.");
+		if (janela.perguntarNovaPartida()) {
+			fecharJanelasDaPartida();
+			abrirEscolha();
+		} else {
 			System.exit(0);
 		}
+	}
+
+	/** Fecha as janelas da partida e tira os painéis delas da lista de observadores do Jogo. */
+	private void fecharJanelasDaPartida() {
+		for (ObservadorIF o : registrados) {
+			jogo.remove(o);
+		}
+		registrados.clear();
 		escolhendo = null;
-		janela.dispose();
 		cartela.dispose();
 		cartas.dispose();
+		janela.dispose();
 		janela = null;
 		cartela = null;
 		cartas = null;
-		abrirEscolha();
 	}
 
 	// ================= eventos =================
@@ -372,10 +375,7 @@ public class ControladorDoJogo {
 		}
 	}
 
-	/**
-	 * Salva a partida no arquivo que o jogador escolher. O botão só fica
-	 * ligado antes de o jogador da vez começar a jogar (Jogo.podeSalvar).
-	 */
+	/** Salva a partida no arquivo .txt que o jogador escolher (só antes de o jogador da vez começar). */
 	private void salvar() {
 		String caminho = janela.escolherArquivoParaSalvar();
 		if (caminho == null) {

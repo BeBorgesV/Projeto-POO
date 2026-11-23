@@ -38,14 +38,13 @@ public class SalvamentoTest {
 
 	// ---------------- testes ----------------
 
-	/** Partida no meio de um turno: carregar em outra instância (outra semente) reproduz tudo. */
+	/** Salvo no início de uma vez: carregar em outra instância (outra semente) reproduz tudo. */
 	@Test(timeout = DEFAULT_TIMEOUT)
-	public void carregarReproduzAPartidaNoMeioDoTurno() throws IOException {
+	public void carregarReproduzAPartidaNoInicioDaVez() throws IOException {
 		Jogo jogo = Jogo.reiniciarParaTeste(new Random(7));
 		jogo.iniciarPartida("VERMELHO", "AZUL");
-		jogo.escolherConselheiroSecreto(0);
-		jogo.ativarColuna("VERMELHA");
-		jogo.mover(jogo.destinosDoPeao().get(0));
+		jogarAoAcaso(jogo, new Random(70), 40);
+		irAteOInicioDaVez(jogo, new Random(71));
 		List<String> antes = foto(jogo);
 		File arquivo = pasta.newFile("partida.txt");
 
@@ -54,7 +53,31 @@ public class SalvamentoTest {
 		outro.carregar(arquivo.getPath());
 
 		assertEquals(antes, foto(outro));
-		assertTrue(outro.turnoEmAndamento());
+		assertFalse(outro.turnoEmAndamento());
+		assertTrue(outro.podeSalvar());
+	}
+
+	/** Salvar só é possível antes de o jogador da vez começar; volta a ser possível na vez seguinte. */
+	@Test(timeout = DEFAULT_TIMEOUT)
+	public void salvarSoAntesDeOJogadorComecar() throws IOException {
+		Jogo jogo = Jogo.reiniciarParaTeste(new Random(4));
+		jogo.iniciarPartida("VERMELHO", "AZUL");
+		assertTrue(jogo.podeSalvar());
+		jogo.escolherConselheiroSecreto(0);
+		assertFalse(jogo.podeSalvar());
+		jogo.ativarColuna("VERMELHA");
+		assertFalse(jogo.podeSalvar());
+		irAteOInicioDaVez(jogo, new Random(40));
+		assertTrue(jogo.podeSalvar());
+	}
+
+	/** Depois que o jogador começou a jogar, salvar é recusado e nada é gravado. */
+	@Test(timeout = DEFAULT_TIMEOUT, expected = JogadaInvalidaException.class)
+	public void salvarDepoisDeComecarEhRecusado() throws IOException {
+		Jogo jogo = Jogo.reiniciarParaTeste(new Random(4));
+		jogo.iniciarPartida("VERMELHO", "AZUL");
+		jogo.escolherConselheiroSecreto(0);
+		jogo.salvar(new File(pasta.getRoot(), "partida.txt").getPath());
 	}
 
 	/** Carregar na mesma instância (a dos observadores da View) volta ao ponto salvo. */
@@ -62,11 +85,11 @@ public class SalvamentoTest {
 	public void carregarNaMesmaInstanciaVoltaAoPontoSalvo() throws IOException {
 		Jogo jogo = Jogo.reiniciarParaTeste(new Random(3));
 		jogo.iniciarPartida("VERDE", "PRETO", "AMARELO");
-		jogo.escolherConselheiroSecreto(1);
 		List<String> antes = foto(jogo);
 		File arquivo = pasta.newFile("partida.txt");
 		jogo.salvar(arquivo.getPath());
 
+		jogo.escolherConselheiroSecreto(1);
 		jogo.ativarColuna("VERDE");
 		assertNotEquals(antes, foto(jogo));
 		jogo.carregar(arquivo.getPath());
@@ -79,8 +102,8 @@ public class SalvamentoTest {
 	public void carregarAvisaOsObservadoresUmaVezSo() throws IOException {
 		Jogo jogo = Jogo.reiniciarParaTeste(new Random(5));
 		jogo.iniciarPartida("VERMELHO", "AZUL");
-		jogo.escolherConselheiroSecreto(0);
-		jogo.ativarColuna("AMARELA");
+		jogarAoAcaso(jogo, new Random(50), 40);
+		irAteOInicioDaVez(jogo, new Random(51));
 		File arquivo = pasta.newFile("partida.txt");
 		jogo.salvar(arquivo.getPath());
 		final int[] avisos = { 0 };
@@ -108,6 +131,10 @@ public class SalvamentoTest {
 			Jogo jogo = Jogo.reiniciarParaTeste(new Random(semente));
 			jogo.iniciarPartida(CINCO_HERDEIROS);
 			jogarAoAcaso(jogo, new Random(semente * 31L), 1500);
+			irAteOInicioDaVez(jogo, new Random(semente * 17L));
+			if (!jogo.podeSalvar()) {
+				continue; // partida acabou: não há mais vez para salvar
+			}
 			List<String> antes = foto(jogo);
 			File arquivo = pasta.newFile("partida" + semente + ".txt");
 
@@ -116,10 +143,10 @@ public class SalvamentoTest {
 			outro.carregar(arquivo.getPath());
 
 			assertEquals("semente " + semente, antes, foto(outro));
-			for (byte b : Files.readAllBytes(arquivo.toPath())) {
-				assertTrue("byte fora do ASCII", b >= 0); // ASCII puro: nenhum byte acima de 127
-			}
-			for (String linha : Files.readAllLines(arquivo.toPath(), StandardCharsets.UTF_8)) {
+			for (String linha : Files.readAllLines(arquivo.toPath(), StandardCharsets.US_ASCII)) {
+				for (char c : linha.toCharArray()) {
+					assertTrue("caractere fora do ASCII: " + linha, c < 128);
+				}
 				tiposGravados.add(linha.split(";")[0]);
 			}
 		}
@@ -130,30 +157,6 @@ public class SalvamentoTest {
 				"encerrarTurno")) {
 			assertTrue("nenhuma jogada " + tipo + " em " + tiposGravados, tiposGravados.contains(tipo));
 		}
-	}
-
-	/**
-	 * Salvar só fica disponível imediatamente antes de o jogador da vez
-	 * começar a jogar (4ª iteração); a partida carregada volta nesse ponto.
-	 */
-	@Test(timeout = DEFAULT_TIMEOUT)
-	public void podeSalvarSoAntesDeCadaVezComecar() throws IOException {
-		Jogo jogo = Jogo.reiniciarParaTeste(new Random(4));
-		assertFalse(jogo.podeSalvar()); // sem partida
-		jogo.iniciarPartida("VERMELHO", "AZUL");
-		assertTrue(jogo.podeSalvar());
-		jogo.escolherConselheiroSecreto(0);
-		assertFalse(jogo.podeSalvar());
-		jogo.ativarColuna("VERDE");
-		assertFalse(jogo.podeSalvar());
-		jogo.encerrarTurno();
-		assertTrue(jogo.podeSalvar());
-
-		File arquivo = pasta.newFile("partida.txt");
-		jogo.salvar(arquivo.getPath());
-		Jogo outro = Jogo.reiniciarParaTeste(new Random(8));
-		outro.carregar(arquivo.getPath());
-		assertTrue(outro.podeSalvar());
 	}
 
 	/** Arquivo que não é de partida salva: IOException, sem mexer em nada. */
@@ -309,6 +312,13 @@ public class SalvamentoTest {
 			} catch (JogadaInvalidaException e) {
 				// jogada recusada pelas regras: o robô tenta outra
 			}
+		}
+	}
+
+	/** Continua jogando ao acaso até o jogador da vez ainda não ter começado (onde se pode salvar). */
+	private static void irAteOInicioDaVez(Jogo j, Random r) {
+		for (int i = 0; i < 20000 && !j.podeSalvar() && !j.partidaEncerrada(); i++) {
+			jogarAoAcaso(j, r, 1);
 		}
 	}
 
