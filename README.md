@@ -1,4 +1,4 @@
-# Herdeiros do Khan - INF1636 - 3ª iteração
+# Herdeiros do Khan - INF1636 - entrega final (4ª iteração)
 
 Trabalho de POO (prof. Ivan Mathias Filho), 2026.2.
 
@@ -26,7 +26,7 @@ O JUnit 4 já está na pasta `lib/`.
 - `controller`: `ControladorDoJogo` organiza a sequência da partida; os tratadores de eventos são classes
   próprias, sem expressões lambda.
 
-## Padrões da 3ª iteração (Cap. 17)
+## Padrões de projeto (Cap. 17)
 
 - **Singleton:** `Jogo.getJogo()` e `ControladorDoJogo.getControlador()`, com construtor privado, como o
   `CtrlVenda` do slide.
@@ -41,7 +41,7 @@ O JUnit 4 já está na pasta `lib/`.
 
 ## Como se joga na interface
 
-1. Janela inicial > *Novo jogo* (*Continuar* fica para a 4ª iteração).
+1. Janela inicial > *Novo jogo*, ou *Continuar* para abrir uma partida salva (`JFileChooser`, arquivo `.txt`).
 2. Marque de 2 a 5 herdeiros e clique em *Jogar*. A ordem de jogo é a das caixas.
 3. Na 1ª vez de cada jogador, a janela de cartas abre para escolher o conselheiro secreto.
 4. A cartela abre sozinha: clique numa coluna livre para ativá-la.
@@ -51,6 +51,16 @@ O JUnit 4 já está na pasta `lib/`.
    As ações extras ficam nos botões à direita, agrupadas por seção.
 6. *Encerrar turno* passa a vez. Ação inválida dos botões aparece no rodapé, sem caixa de diálogo; clique
    inválido no mapa para mover não faz nada.
+7. *Salvar* só fica habilitado imediatamente antes de um jogador começar a jogar.
+8. Ao fim da partida o vencedor aparece no painel e um diálogo pergunta se querem jogar de novo: *Sim*
+   reabre a escolha dos herdeiros, *Não* encerra o programa. Fechar o tabuleiro também encerra.
+
+## Salvamento e recuperação (4ª iteração)
+
+- Todo o sorteio sai de um único `Random`, com a semente escolhida no início da partida.
+- Cada jogada que dá certo vira uma linha de texto com o nome do método da fachada (ex.: `mover;P5`).
+- O arquivo, em ASCII puro, guarda cabeçalho, semente, cores e jogadas. *Continuar* prepara a partida com a
+  mesma semente e refaz as jogadas pelas próprias regras; uma linha impossível é recusada com o número dela.
 
 ## Escolhas que o manual não decide
 
@@ -62,8 +72,8 @@ O JUnit 4 já está na pasta `lib/`.
 
 ## Testes
 
-São 111 testes em JUnit 4 (pasta `test/model`), separados por regra, e a suite `TodosOsTestes` roda todos.
+São 124 testes em JUnit 4 (pasta `test/model`), separados por regra, e a suite `TodosOsTestes` roda todos.
 
-## Falta fazer (4ª iteração)
+## Situação
 
-- salvar e carregar partida.
+Entrega final (4ª iteração) concluída em 22/11/2026. Esta branch (`entrega-final`) tem o código gravado no vídeo.
